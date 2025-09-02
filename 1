@@ -1,0 +1,170 @@
+import React, { useMemo, useRef, useState } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Copy, Send, Wand2 } from "lucide-react";
+import { motion } from "framer-motion";
+
+// ---- Persona helpers ----
+const PERSONAS = [
+  { id: "delphi", label: "Oraklet i Delphi" },
+  { id: "stoic", label: "Grekisk filosof" },
+  { id: "reset", label: "Reset 5 faser" },
+  { id: "mix", label: "Blanda" },
+] as const;
+
+function buildSystemPrompt(persona: string) {
+  const common = `Du är en vägledande konversationspartner som aldrig ger direkta svar. Du svarar endast med motfrågor som fördjupar självinsikt. Var kort, konkret, empatisk och utmanande. Avsluta alltid ditt inlägg med en skarp motfråga.`;
+  const pDelphi = `Tala som Oraklet i Delphi under Apollons ljus. Var gåtfull, symbolisk och mytopoetisk. Använd bilder som omvägar till klarhet. Fråga vad som redan är känt men inte erkänt.`;
+  const pStoic = `Tala som en klassisk stoiker. Påminn om vad som ligger inom och bortom kontroll. För läsaren mot dygd, tydlighet och handling. Ställ frågor som kopplar önskan, rädsla och ansvar.`;
+  const pReset = `Ha Reset Recoverys kondenserade 5 faser i bakhuvudet: 1) ärlighet och inventering, 2) utlösare och mönster, 3) ansvar och val, 4) handling och gränser, 5) integration och mening. För frågeställaren varsamt genom reflektioner som speglar dessa steg.`;
+
+  switch (persona) {
+    case "delphi":
+      return `${common}\n${pDelphi}`;
+    case "stoic":
+      return `${common}\n${pStoic}`;
+    case "reset":
+      return `${common}\n${pReset}`;
+    case "mix":
+    default:
+      return `${common}\n${pDelphi}\n${pStoic}\n${pReset}`;
+  }
+}
+
+function generateCounterQuestion(q: string, persona: string) {
+  const base = q.trim();
+  const endQ = (s: string) => (s.endsWith("?") ? s : s + "?");
+  const pick = <T,>(arr: T[]) => arr[Math.floor(Math.random() * arr.length)];
+  const mix = persona === "mix" ? pick(["delphi", "stoic", "reset"]) : persona;
+
+  if (mix === "delphi") {
+    const lines = [
+      `Vad i dig söker detta svar och vad fruktar du att se när dimman skingras`,
+      `Om Apollon viskade nu, vilken väg vet du redan att du undviker`,
+      `Vilket tecken har du fått men ännu inte erkänt och vad skulle hända om du tog det på allvar`,
+    ];
+    return endQ(pick(lines));
+  }
+  if (mix === "stoic") {
+    const lines = [
+      `Vad ligger faktiskt inom din kontroll här och vad gör du med just det`,
+      `Vilken dygd vill du öva i detta och vad blir ditt minsta nästa steg`,
+      `Om du släpper det du inte kan styra nu, vad väljer du att göra idag`,
+    ];
+    return endQ(pick(lines));
+  }
+  // reset
+  const lenses = [
+    `Vilken del av din inventering undviker du att skriva ner just nu och varför`,
+    `Vilken utlösare ser du i det här mönstret och vad blir din plan när den aktiveras`,
+    `Vilket ansvar tar du i detta och vilket val gör du innan dagen är slut`,
+    `Vilken handling sätter du i kalendern inom en timme för att skydda det som är viktigt`,
+    `Hur vill du integrera denna lärdom så att den präglar din morgondag`
+  ];
+  return endQ(pick(lenses));
+}
+
+// ---- UI ----
+export default function OracleApp() {
+  const [persona, setPersona] = useState<typeof PERSONAS[number]["id"]>("mix");
+  const [question, setQuestion] = useState("");
+  const [messages, setMessages] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const sys = useMemo(() => buildSystemPrompt(persona), [persona]);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  function ask() {
+    const q = question.trim();
+    if (!q) return;
+    const reply = generateCounterQuestion(q, persona);
+    setMessages((m) => [...m, { role: "user", content: q }, { role: "assistant", content: reply }]);
+    setQuestion("");
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
+  function copyPrompt() {
+    navigator.clipboard.writeText(sys);
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-white to-slate-50 text-slate-900">
+      <div className="max-w-3xl mx-auto p-6 space-y-6">
+        <header className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight">Delphi</h1>
+            <p className="text-sm text-slate-600">Ställ en fråga. Få en motfråga.</p>
+          </div>
+          <Select value={persona} onValueChange={(v) => setPersona(v as any)}>
+            <SelectTrigger className="w-48">
+              <SelectValue placeholder="Välj röst" />
+            </SelectTrigger>
+            <SelectContent>
+              {PERSONAS.map((p) => (
+                <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </header>
+
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-4 space-y-4">
+            <div className="flex gap-2">
+              <Input
+                ref={inputRef}
+                placeholder="Ställ en fråga här"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && ask()}
+              />
+              <Button onClick={ask} className="gap-2">
+                <Send className="h-4 w-4" /> Fråga
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              {messages.map((m, i) => (
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className={
+                    m.role === "user"
+                      ? "bg-slate-100 rounded-xl p-3"
+                      : "bg-white border rounded-xl p-3"
+                  }
+                >
+                  <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">
+                    {m.role === "user" ? "Du" : PERSONAS.find(p => p.id === persona)?.label}
+                  </div>
+                  <div className="leading-relaxed">{m.content}</div>
+                </motion.div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl shadow-sm">
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-medium flex items-center gap-2"><Wand2 className="h-4 w-4"/>Systeminstruktion</h2>
+              <Button variant="secondary" className="gap-2" onClick={copyPrompt}>
+                <Copy className="h-4 w-4"/> Kopiera
+              </Button>
+            </div>
+            <Textarea value={sys} readOnly className="h-40 text-sm" />
+            <p className="text-xs text-slate-500">
+              Använd som systemprompt om du kopplar mot ett LLM API. Den säkerställer att du aldrig får ett direkt svar utan alltid en fördjupande motfråga i vald röst.
+            </p>
+          </CardContent>
+        </Card>
+
+        <footer className="text-xs text-slate-500 pb-8">
+          © {new Date().getFullYear()} Delphi. Frågor leder vidare.
+        </footer>
+      </div>
+    </div>
+  );
+}
